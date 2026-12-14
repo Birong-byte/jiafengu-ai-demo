@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>🎢 嘉分谷 · 神笔 3D 过山车（画一条线，坐第一排冲刺！）</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: #080a16;
+    color: #fff;
+    overflow: hidden;
+    height: 100vh;
+    width: 100vw;
+    user-select: none;
+  }
+
+  /* 全屏 3D 画布 */
+  #view3d {
+    position: fixed; inset: 0; width: 100vw; height: 100vh; display: block;
+  }
+
+  /* 顶部悬浮控制栏 */
+  .top-hud {
+    position: fixed; top: 14px; left: 16px; right: 16px; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    flex-wrap: wrap; pointer-events: none;
+  }
+  .top-hud > * { pointer-events: auto; }
+  .glass {
+    background: rgba(12, 16, 34, 0.72);
+    backdrop-filter: blur(14px);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 16px;
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+  }
+  .brand-pill {
+    display: flex; align-items: center; gap: 10px; padding: 8px 14px;
+  }
+  .back-btn {
+    text-decoration: none; color: #fff; background: rgba(255,255,255,0.14);
+    padding: 6px 11px; border-radius: 10px; font-size: 12px; font-weight: 700;
+    transition: .15s;
+  }
+  .back-btn:hover { background: rgba(255,255,255,0.28); }
+  .theme-bar { display: flex; gap: 6px; padding: 6px; flex-wrap: wrap; }
+  .theme-btn {
+    border: none; background: transparent; color: rgba(255,255,255,0.75);
+    padding: 7px 12px; border-radius: 10px; font-size: 12px; font-weight: 700;
+    cursor: pointer; transition: .18s;
+  }
+  .theme-btn:hover { background: rgba(255,255,255,0.12); color: #fff; }
+  .theme-btn.active {
+    background: linear-gradient(135deg, #5b4bff, #a855f7); color: #fff;
+    box-shadow: 0 4px 14px rgba(139, 92, 246, 0.45);
+  }
+
+  /* 右上角物理能量仪表盘（家长最爱看的硬核教育升维） */
+  .physics-hud {
+    position: fixed; top: 76px; right: 16px; z-index: 20;
+    width: 248px; padding: 14px 16px;
+  }
+  .hud-title {
+    font-size: 11px; font-weight: 800; color: #a5b4fc; letter-spacing: .5px;
+    display: flex; justify-content: space-between; margin-bottom: 10px;
+  }
+  .speed-row {
+    display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 10px;
+  }
+  .speed-big { font-size: 36px; font-weight: 900; font-variant-numeric: tabular-nums; line-height: 1; }
+  .speed-unit { font-size: 12px; color: #94a3b8; margin-left: 4px; }
+  .stat-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 12px;
+  }
+  .stat-cell {
+    background: rgba(255,255,255,0.06); border-radius: 10px; padding: 7px 10px;
+  }
+  .stat-lbl { font-size: 10px; color: #94a3b8; }
+  .stat-val { font-size: 15px; font-weight: 800; margin-top: 2px; font-variant-numeric: tabular-nums; }
+  .energy-bar-wrap { margin-top: 6px; }
+  .bar-head { display: flex; justify-content: space-between; font-size: 11px; margin-bottom: 4px; }
+  .bar-track { height: 7px; background: rgba(255,255,255,0.12); border-radius: 99px; overflow: hidden; }
+  .bar-fill { height: 100%; border-radius: 99px; transition: width .08s linear; }
+
+  /* 左下角手绘轨道面板 */
+  .draw-panel {
+    position: fixed; bottom: 18px; left: 18px; z-index: 25;
+    width: 430px; max-width: calc(100vw - 36px); padding: 16px;
+    transition: transform .3s cubic-bezier(.22,1,.36,1), opacity .25s;
+  }
+  .draw-panel.minimized {
+    transform: translateY(calc(100% - 48px));
+  }
+  .panel-head {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 10px; cursor: pointer;
+  }
+  .panel-head h3 { font-size: 15px; font-weight: 800; display: flex; align-items: center; gap: 6px; }
+  #trackCanvas {
+    width: 100%; height: 150px; border-radius: 12px;
+    background: linear-gradient(180deg, rgba(91,75,255,0.18), rgba(15,23,42,0.85));
+    border: 1.5px dashed rgba(165, 180, 252, 0.55);
+    cursor: crosshair; touch-action: none; display: block;
+  }
+  .preset-row {
+    display: flex; gap: 6px; margin: 10px 0; flex-wrap: wrap;
+  }
+  .chip-btn {
+    border: 1px solid rgba(255,255,255,0.18); background: rgba(255,255,255,0.08);
+    color: #e2e8f0; border-radius: 999px; padding: 5px 10px;
+    font-size: 11px; font-weight: 700; cursor: pointer; transition: .15s;
+  }
+  .chip-btn:hover { background: rgba(255,255,255,0.2); color: #fff; }
+  .chip-btn.active { background: #ff6b4a; border-color: #ff6b4a; color: #fff; }
+  .action-row { display: flex; gap: 8px; margin-top: 10px; }
+  .btn-launch {
+    flex: 1; border: none; border-radius: 12px; padding: 12px 16px;
+    font-size: 15px; font-weight: 900; color: #fff; cursor: pointer;
+    background: linear-gradient(135deg, #ff512f, #ff8c42);
+    box-shadow: 0 8px 24px rgba(255, 81, 47, 0.45);
+    transition: .18s;
+  }
+  .btn-launch:hover { transform: translateY(-1px); filter: brightness(1.08); }
+  .btn-sec {
+    border: 1px solid rgba(255,255,255,0.2); background: rgba(255,255,255,0.1);
+    color: #fff; border-radius: 12px; padding: 10px 14px; font-size: 13px;
+    font-weight: 700; cursor: pointer;
+  }
+  .btn-sec:hover { background: rgba(255,255,255,0.2); }
+
+  /* 底部居中进度条 & 提示 */
+  .ride-progress {
+    position: fixed; bottom: 18px; right: 18px; z-index: 20;
+    padding: 10px 16px; display: flex; align-items: center; gap: 12px;
+  }
+  .toast {
+    position: fixed; top: 76px; left: 50%; transform: translateX(-50%);
+    background: rgba(91, 75, 255, 0.92); color: #fff; padding: 9px 18px;
+    border-radius: 999px; font-size: 13px; font-weight: 700; z-index: 40;
+    display: none; box-shadow: 0 10px 28px rgba(91,75,255,0.45);
+    white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="view3d"></canvas>
+
+<!-- 顶部栏 -->
+<div class="top-hud">
+  <div class="glass brand-pill">
+    <a href="./index.html" class="back-btn">⬅ 返回工作台</a>
+    <div>
+      <div style="font-weight:900;font-size:15px">🎢 神笔 3D 过山车 · 第一排 POV 炫技版</div>
+      <div style="font-size:11px;color:#a5b4fc">随手画一条线 → 1秒生成 3D 轨道 → 坐第一排呼啸冲刺（零视频算力成本）</div>
+    </div>
+  </div>
+
+  <div class="glass theme-bar">
+    <button class="theme-btn active" onclick="setTheme('cyber', this)">🌌 赛博霓虹夜</button>
+    <button class="theme-btn" onclick="setTheme('volcano', this)">🌋 侏罗纪熔岩</button>
+    <button class="theme-btn" onclick="setTheme('sky', this)">☁️ 云端天空城</button>
+    <button class="theme-btn" onclick="setTheme('ocean', this)">🌊 深海隧道</button>
+  </div>
+</div>
+
+<!-- 右上角物理能量实时 HUD -->
+<div class="glass physics-hud">
+  <div class="hud-title">
+    <span>⚡ 实时物理仪表盘</span>
+    <span id="statusTag" style="color:#34d399">● 待发车</span>
+  </div>
+  <div class="speed-row">
+    <div><span class="speed-big" id="hudSpeed">0</span><span class="speed-unit">km/h</span></div>
+    <div style="font-size:12px;font-weight:800;color:#fbbf24" id="hudBoost"></div>
+  </div>
+  <div class="stat-grid">
+    <div class="stat-cell">
+      <div class="stat-lbl">当前轨道高度</div>
+      <div class="stat-val"><span id="hudHeight">24</span> m</div>
+    </div>
+    <div class="stat-cell">
+      <div class="stat-lbl">瞬时过载 G 值</div>
+      <div class="stat-val"><span id="hudG">1.0</span> G</div>
+    </div>
+  </div>
+  <div class="energy-bar-wrap">
+    <div class="bar-head"><span>🟠 重力势能 (Ep)</span><span id="epTxt">50%</span></div>
+    <div class="bar-track"><div class="bar-fill" id="epBar" style="width:50%;background:linear-gradient(90deg,#f59e0b,#fb923c)"></div></div>
+  </div>
+  <div class="energy-bar-wrap" style="margin-top:8px">
+    <div class="bar-head"><span>🔵 运动动能 (Ek)</span><span id="ekTxt">50%</span></div>
+    <div class="bar-track"><div class="bar-fill" id="ekBar" style="width:50%;background:linear-gradient(90deg,#38bdf8,#6366f1)"></div></div>
+  </div>
+</div>
+
+<!-- 左下角画线与 AI 魔改面板 -->
+<div class="glass draw-panel" id="drawPanel">
+  <div class="panel-head" onclick="toggleDrawPanel()">
+    <h3>✏️ 步骤 1：在下方从左到右画一条过山车轨道</h3>
+    <span style="font-size:12px;color:#a5b4fc" id="panelToggleTxt">▼ 收起</span>
+  </div>
+
+  <canvas id="trackCanvas" width="398" height="150"></canvas>
+
+  <div class="preset-row">
+    <span style="font-size:11px;color:#94a3b8;align-self:center">懒人预设：</span>
+    <button class="chip-btn" onclick="loadPreset('drop')">⚡ 魔鬼大俯冲</button>
+    <button class="chip-btn" onclick="loadPreset('hills')">🎢 连续过山峰</button>
+    <button class="chip-btn" onclick="loadPreset('crazy')">🌀 疯狂星际波浪</button>
+  </div>
+
+  <div class="preset-row">
+    <span style="font-size:11px;color:#94a3b8;align-self:center">AI 魔改：</span>
+    <button class="chip-btn active" id="btnTurbo" onclick="toggleMod('turbo', this)">🚀 氮气加速环</button>
+    <button class="chip-btn" id="btnMoon" onclick="toggleMod('moon', this)">🪐 月球低重力</button>
+    <button class="chip-btn active" id="btnSound" onclick="toggleMod('sound', this)">🔊 呼啸风声</button>
+  </div>
+
+  <div class="action-row">
+    <button class="btn-launch" onclick="launchRide()">🚀 生成 3D 过山车 · 坐第一排发车！</button>
+    <button class="btn-sec" onclick="togglePause()" id="pauseBtn">⏸ 暂停</button>
+  </div>
+</div>
+
+<!-- 右下角进度与视角控制 -->
+<div class="glass ride-progress">
+  <div style="font-size:12px;font-weight:700">轨道进度：<span id="hudProg" style="color:#38bdf8">0%</span></div>
+  <button class="chip-btn" onclick="toggleDrawPanel()">✏️ 重画轨道</button>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+// ==================== 1. 主题配置 ====================
+const THEMES = {
+  cyber: {
+    name: '赛博霓虹夜',
+    skyTop: '#06081a', skyMid: '#1a1145', skyBot: '#3b1566',
+    ground: '#0b0e24', grid: 'rgba(56, 189, 248, 0.22)',
+    railL: '#38bdf8', railR: '#f472b6', tie: '#c084fc', pillar: 'rgba(99, 102, 241, 0.35)',
+    ring: '#22d3ee', sunColor: '#f43f5e', starCount: 90, mountain: '#1e1b4b'
+  },
+  volcano: {
+    name: '侏罗纪熔岩',
+    skyTop: '#1c0a0a', skyMid: '#6b1d14', skyBot: '#ea580c',
+    ground: '#290d0a', grid: 'rgba(251, 146, 60, 0.25)',
+    railL: '#fbbf24', railR: '#fb7185', tie: '#fdba74', pillar: 'rgba(249, 115, 22, 0.38)',
+    ring: '#fde047', sunColor: '#fde047', starCount: 35, mountain: '#451a03'
+  },
+  sky: {
+    name: '云端天空城',
+    skyTop: '#0284c7', skyMid: '#38bdf8', skyBot: '#e0f2fe',
+    ground: '#bae6fd', grid: 'rgba(255, 255, 255, 0.45)',
+    railL: '#f59e0b', railR: '#f59e0b', tie: '#ffffff', pillar: 'rgba(255, 255, 255, 0.55)',
+    ring: '#ec4899', sunColor: '#fef08a', starCount: 0, mountain: '#7dd3fc'
+  },
+  ocean: {
+    name: '深海霓虹隧道',
+    skyTop: '#021329', skyMid: '#06395a', skyBot: '#0e7490',
+    ground: '#042f4b', grid: 'rgba(45, 212, 191, 0.25)',
+    railL: '#2dd4bf', railR: '#38bdf8', tie: '#99f6e4', pillar: 'rgba(45, 212, 191, 0.3)',
+    ring: '#a78bfa', sunColor: '#67e8f9', starCount: 70, mountain: '#083344'
+  }
+};
+let curTheme = THEMES.cyber;
+const mods = { turbo: true, moon: false, sound: true };
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.style.display = 'block';
+  clearTimeout(window._tt);
+  window._tt = setTimeout(() => t.style.display = 'none', 2600);
+}
+
+function setTheme(key, btn) {
+  curTheme = THEMES[key];
+  document.querySelectorAll('.theme-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  showToast(`✨ AI 已切换 3D 场景：【${curTheme.name}】`);
+}
+
+function toggleMod(key, btn) {
+  mods[key] = !mods[key];
+  btn.classList.toggle('active', mods[key]);
+  if (key === 'moon') showToast(mods.moon ? '🪐 已切换月球低重力模式！俯冲失重感拉满！' : '🌍 已恢复地球标准重力');
+  if (key === 'turbo') showToast(mods.turbo ? '🚀 轨道已部署发光氮气加速环！' : '已关闭加速环');
+}
+
+function toggleDrawPanel(forceMin) {
+  const p = document.getElementById('drawPanel');
+  const min = forceMin !== undefined ? forceMin : !p.classList.contains('minimized');
+  p.classList.toggle('minimized', min);
+  document.getElementById('panelToggleTxt').textContent = min ? '▲ 展开画板' : '▼ 收起';
+}
+
+// ==================== 2. Web Audio 真实风声与加速音效 ====================
+const AudioCtx = window.AudioContext || window.webkitAudioContext;
+let actx = null, windGain = null, windFilter = null;
+function initAudio() {
+  if (actx) { if (actx.state === 'suspended') actx.resume(); return; }
+  actx = new AudioCtx();
+  // 白噪声模拟呼啸风声
+  const bufSize = actx.sampleRate * 2;
+  const buf = actx.createBuffer(1, bufSize, actx.sampleRate);
+  const data = buf.getChannelData(0);
+  for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+  const noise = actx.createBufferSource();
+  noise.buffer = buf; noise.loop = true;
+  windFilter = actx.createBiquadFilter();
+  windFilter.type = 'bandpass'; windFilter.frequency.value = 300; windFilter.Q.value = 1.2;
+  windGain = actx.createGain(); windGain.gain.value = 0;
+  noise.connect(windFilter); windFilter.connect(windGain); windGain.connect(actx.destination);
+  noise.start();
+}
+function playBoostChime() {
+  if (!mods.sound || !actx) return;
+  const osc = actx.createOscillator(), g = actx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(440, actx.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(1320, actx.currentTime + 0.25);
+  g.gain.setValueAtTime(0.16, actx.currentTime);
+  g.gain.exponentialRampToValueAtTime(0.001, actx.currentTime + 0.32);
+  osc.connect(g); g.connect(actx.destination);
+  osc.start(); osc.stop(actx.currentTime + 0.34);
+}
+
+// ==================== 3. 2D 手绘轨道画板 ====================
+const tCanvas = document.getElementById('trackCanvas');
+const tctx = tCanvas.getContext('2d');
+let rawPoints = [];
+let isDrawingTrack = false;
+
+function getTPos(e) {
+  const r = tCanvas.getBoundingClientRect();
+  const cx = e.touches ? e.touches[0].clientX : e.clientX;
+  const cy = e.touches ? e.touches[0].clientY : e.clientY;
+  return {
+    x: Math.max(0, Math.min(tCanvas.width, (cx - r.left) * (tCanvas.width / r.width))),
+    y: Math.max(12, Math.min(tCanvas.height - 12, (cy - r.top) * (tCanvas.height / r.height)))
+  };
+}
+
+function startDrawTrack(e) {
+  e.preventDefault();
+  isDrawingTrack = true;
+  rawPoints = [getTPos(e)];
+  draw2DTrack();
+}
+function moveDrawTrack(e) {
+  if (!isDrawingTrack) return;
+  e.preventDefault();
+  const p = getTPos(e);
+  const last = rawPoints[rawPoints.length - 1];
+  if (Math.hypot(p.x - last.x, p.y - last.y) > 5) {
+    rawPoints.push(p);
+    draw2DTrack();
+  }
+}
+function endDrawTrack() {
+  if (!isDrawingTrack) return;
+  isDrawingTrack = false;
+  if (rawPoints.length > 5) {
+    build3DTrackFrom2D();
+    showToast('✅ 轨道绘制完成！点击下方橙色按钮【坐第一排发车】！');
+  }
+}
+
+tCanvas.addEventListener('mousedown', startDrawTrack);
+tCanvas.addEventListener('mousemove', moveDrawTrack);
+window.addEventListener('mouseup', endDrawTrack);
+tCanvas.addEventListener('touchstart', startDrawTrack, { passive: false });
+tCanvas.addEventListener('touchmove', moveDrawTrack, { passive: false });
+window.addEventListener('touchend', endDrawTrack);
+
+function draw2DTrack(progressNorm = -1) {
+  tctx.clearRect(0, 0, tCanvas.width, tCanvas.height);
+  // 网格背景
+  tctx.strokeStyle = 'rgba(255,255,255,0.08)'; tctx.lineWidth = 1;
+  for (let x = 0; x < tCanvas.width; x += 40) { tctx.beginPath(); tctx.moveTo(x, 0); tctx.lineTo(x, tCanvas.height); tctx.stroke(); }
+  for (let y = 0; y < tCanvas.height; y += 30) { tctx.beginPath(); tctx.moveTo(0, y); tctx.lineTo(tCanvas.width, y); tctx.stroke(); }
+
+  if (rawPoints.length < 2) {
+    tctx.fillStyle = 'rgba(255,255,255,0.45)'; tctx.font = '13px sans-serif'; tctx.textAlign = 'center';
+    tctx.fillText('用手指或鼠标在这里从左往右画一条跌宕起伏的线 →', tCanvas.width / 2, tCanvas.height / 2);
+    return;
+  }
+
+  // 霓虹发光轨迹
+  tctx.save();
+  tctx.strokeStyle = '#38bdf8'; tctx.lineWidth = 5; tctx.lineCap = 'round'; tctx.lineJoin = 'round';
+  tctx.shadowColor = '#38bdf8'; tctx.shadowBlur = 12;
+  tctx.beginPath();
+  rawPoints.forEach((p, i) => i === 0 ? tctx.moveTo(p.x, p.y) : tctx.lineTo(p.x, p.y));
+  tctx.stroke();
+  tctx.restore();
+
+  // 当前小车位置红点
+  if (progressNorm >= 0 && progressNorm <= 1) {
+    const idx = Math.min(rawPoints.length - 1, Math.floor(progressNorm * (rawPoints.length - 1)));
+    const p = rawPoints[idx];
+    tctx.fillStyle = '#ff6b4a'; tctx.beginPath(); tctx.arc(p.x, p.y, 7, 0, Math.PI * 2); tctx.fill();
+    tctx.strokeStyle = '#fff'; tctx.lineWidth = 2; tctx.stroke();
+  }
+}
+
+function loadPreset(type) {
+  rawPoints = [];
+  const N = 80;
+  for (let i = 0; i <= N; i++) {
+    const t = i / N;
+    const x = 14 + t * (tCanvas.width - 28);
+    let h = 0.5;
+    if (type === 'drop') {
+      // 缓慢爬升到最高峰 → 垂直大俯冲 → 两次弹跳
+      if (t < 0.28) h = 0.2 + (t / 0.28) * 0.72;
+      else if (t < 0.45) h = 0.92 - Math.sin(((t - 0.28) / 0.17) * Math.PI / 2) * 0.82;
+      else h = 0.15 + Math.abs(Math.sin((t - 0.45) * Math.PI * 3.2)) * (0.65 * (1 - (t - 0.45)));
+    } else if (type === 'hills') {
+      h = 0.48 + Math.sin(t * Math.PI * 4.5 - 0.5) * 0.36;
+    } else {
+      h = 0.52 + Math.sin(t * Math.PI * 7) * 0.28 + Math.cos(t * Math.PI * 2.5) * 0.15;
+    }
+    const y = tCanvas.height - 16 - Math.max(0.05, Math.min(0.95, h)) * (tCanvas.height - 32);
+    rawPoints.push({ x, y });
+  }
+  draw2DTrack();
+  build3DTrackFrom2D();
+}
+
+// ==================== 4. 3D 过山车轨道生成与真实物理引擎 ====================
+const TOTAL_SEG = 420;
+let track3D = []; // { x, y, z, tx, ty, tz, rx, ry, rz, ux, uy, uz, bank, isBoost }
+let stars = [];
+for (let i = 0; i < 120; i++) {
+  stars.push({ a: Math.random() * Math.PI * 2, elev: Math.random() * 0.65 + 0.05, sz: Math.random() * 2 + 0.8 });
+}
+
+function build3DTrackFrom2D() {
+  if (rawPoints.length < 2) return;
+  // 按画线顺序均匀采样为 TOTAL_SEG 个点，并赋予 3D 空间优雅的 S 型弯道
+  const heights = [];
+  for (let i = 0; i < TOTAL_SEG; i++) {
+    const f = (i / (TOTAL_SEG - 1)) * (rawPoints.length - 1);
+    const i0 = Math.floor(f), i1 = Math.min(rawPoints.length - 1, i0 + 1);
+    const frac = f - i0;
+    const py = rawPoints[i0].y * (1 - frac) + rawPoints[i1].y * frac;
+    // 转成 3D 高度（范围 4m ~ 68m）
+    const normH = 1 - (py / tCanvas.height);
+    heights.push(4 + normH * 64);
+  }
+  // 高斯平滑 3 遍，保证第一人称不晕不抖
+  for (let pass = 0; pass < 4; pass++) {
+    const tmp = heights.slice();
+    for (let i = 1; i < TOTAL_SEG - 1; i++) {
+      heights[i] = tmp[i - 1] * 0.25 + tmp[i] * 0.5 + tmp[i + 1] * 0.25;
+    }
+  }
+
+  track3D = [];
+  let cx = 0, cz = 0, heading = 0;
+  const stepDist = 4.2;
+  for (let i = 0; i < TOTAL_SEG; i++) {
+    const t = i / TOTAL_SEG;
+    // 加入华丽的 3D 盘旋弯道，让视觉极具层次感
+    const turnRate = Math.sin(t * Math.PI * 4.5) * 0.022 + Math.cos(t * Math.PI * 2.1) * 0.014;
+    heading += turnRate;
+    cx += Math.sin(heading) * stepDist;
+    cz += Math.cos(heading) * stepDist;
+    track3D.push({
+      x: cx, y: heights[i], z: cz,
+      bank: -turnRate * 16, // 过弯机身侧倾
+      isBoost: (i > 35 && i % 85 === 0)
+    });
+  }
+
+  // 计算每个节点的切向量 T、右向量 R、上向量 U（带弯道侧倾）
+  for (let i = 0; i < TOTAL_SEG; i++) {
+    const p0 = track3D[Math.max(0, i - 1)];
+    const p1 = track3D[Math.min(TOTAL_SEG - 1, i + 1)];
+    let tx = p1.x - p0.x, ty = p1.y - p0.y, tz = p1.z - p0.z;
+    const tl = Math.hypot(tx, ty, tz) || 1;
+    tx /= tl; ty /= tl; tz /= tl;
+
+    // 初始右向量 = cross(up(0,1,0), T)
+    let rx = tz, ry = 0, rz = -tx;
+    const rl = Math.hypot(rx, ry, rz) || 1;
+    rx /= rl; rz /= rl;
+
+    // 初始上向量 = cross(T, R)
+    let ux = ty * rz - tz * ry;
+    let uy = tz * rx - tx * rz;
+    let uz = tx * ry - ty * rx;
+
+    // 施加弯道侧倾角 bank
+    const b = track3D[i].bank;
+    const cb = Math.cos(b), sb = Math.sin(b);
+    const nrx = rx * cb + ux * sb, nry = ry * cb + uy * sb, nrz = rz * cb + uz * sb;
+    const nux = -rx * sb + ux * cb, nuy = -ry * sb + uy * cb, nuz = -rz * sb + uz * cb;
+
+    Object.assign(track3D[i], { tx, ty, tz, rx: nrx, ry: nry, rz: nrz, ux: nux, uy: nuy, uz: nuz });
+  }
+}
+
+// ==================== 5. 电影级全屏 3D 渲染与第一排视角循环 ====================
+const vCanvas = document.getElementById('view3d');
+const ctx = vCanvas.getContext('2d');
+function resize3D() { vCanvas.width = window.innerWidth; vCanvas.height = window.innerHeight; }
+window.addEventListener('resize', resize3D);
+resize3D();
+
+let ridePos = 0; // 0 .. TOTAL_SEG - 2
+let rideSpeed = 0.55; // 节点/帧
+let isRiding = false;
+let isPaused = false;
+let boostFlash = 0;
+let lastBoostIdx = -1;
+let fireworks = [];
+
+function launchRide() {
+  initAudio();
+  if (track3D.length < 10) loadPreset('drop');
+  ridePos = 0;
+  rideSpeed = 0.55;
+  isRiding = true;
+  isPaused = false;
+  lastBoostIdx = -1;
+  fireworks = [];
+  document.getElementById('pauseBtn').textContent = '⏸ 暂停';
+  document.getElementById('statusTag').textContent = '● 第一排疾驰中';
+  document.getElementById('statusTag').style.color = '#fb923c';
+  toggleDrawPanel(true); // 自动收起画板，全屏沉浸体验！
+  showToast('🎢 系好安全带！第一排视角发车！');
+}
+
+function togglePause() {
+  if (!isRiding) { launchRide(); return; }
+  isPaused = !isPaused;
+  document.getElementById('pauseBtn').textContent = isPaused ? '▶ 继续' : '⏸ 暂停';
+}
+
+function getInterpNode(pos) {
+  const i0 = Math.max(0, Math.min(TOTAL_SEG - 2, Math.floor(pos)));
+  const i1 = i0 + 1;
+  const f = pos - i0;
+  const a = track3D[i0], b = track3D[i1];
+  const lerp = (k) => a[k] + (b[k] - a[k]) * f;
+  return {
+    x: lerp('x'), y: lerp('y'), z: lerp('z'),
+    tx: lerp('tx'), ty: lerp('ty'), tz: lerp('tz'),
+    rx: lerp('rx'), ry: lerp('ry'), rz: lerp('rz'),
+    ux: lerp('ux'), uy: lerp('uy'), uz: lerp('uz')
+  };
+}
+
+// 3D 世界坐标 → 相机空间 → 2D 屏幕透视投影
+function project3D(wx, wy, wz, cam, fov, W, H) {
+  const dx = wx - cam.x, dy = wy - cam.y, dz = wz - cam.z;
+  const cx = dx * cam.rx + dy * cam.ry + dz * cam.rz;
+  const cy = dx * cam.ux + dy * cam.uy + dz * cam.uz;
+  const cz = dx * cam.tx + dy * cam.ty + dz * cam.tz;
+  if (cz < 0.8) return null;
+  const scale = fov / cz;
+  return { sx: W / 2 + cx * scale, sy: H / 2 - cy * scale, cz, scale };
+}
+
+function spawnEndFireworks(W, H) {
+  for (let b = 0; b < 4; b++) {
+    const bx = W * (0.2 + Math.random() * 0.6), by = H * (0.2 + Math.random() * 0.35);
+    const col = ['#ff6b4a', '#38bdf8', '#fde047', '#f472b6'][b % 4];
+    for (let i = 0; i < 26; i++) {
+      const a = Math.random() * Math.PI * 2, s = 2 + Math.random() * 5;
+      fireworks.push({ x: bx, y: by, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 55, col });
+    }
+  }
+}
+
+function render3DLoop() {
+  const W = vCanvas.width, H = vCanvas.height;
+  const fov = Math.min(W, H) * 0.85;
+
+  // 物理推进
+  if (isRiding && !isPaused && track3D.length > 10) {
+    const cur = getInterpNode(ridePos);
+    const gFactor = mods.moon ? 0.012 : 0.026;
+    // 坡度决定加速度：下坡狂飙，上坡减速，保持最低链条牵引速度防止卡死
+    rideSpeed += -cur.ty * gFactor;
+    if (rideSpeed < 0.34) rideSpeed = 0.34;
+    if (rideSpeed > 1.95) rideSpeed = 1.95;
+
+    // 检测氮气加速环
+    const idxNow = Math.floor(ridePos);
+    if (mods.turbo && track3D[idxNow] && track3D[idxNow].isBoost && lastBoostIdx !== idxNow) {
+      lastBoostIdx = idxNow;
+      rideSpeed = Math.min(2.1, rideSpeed + 0.55);
+      boostFlash = 24;
+      playBoostChime();
+    }
+
+    ridePos += rideSpeed;
+    if (ridePos >= TOTAL_SEG - 12) {
+      ridePos = 0; // 自动循环体验
+      lastBoostIdx = -1;
+      spawnEndFireworks(W, H);
+      showToast('🎉 冲过终点！自动开启新一轮冲刺，或点左下角重画更疯狂的轨道！');
+    }
+
+    // 更新风声音效
+    if (windGain && windFilter) {
+      const targetVol = mods.sound ? Math.min(0.24, (rideSpeed - 0.25) * 0.14) : 0;
+      windGain.gain.setTargetAtTime(targetVol, actx.currentTime, 0.08);
+      windFilter.frequency.setTargetAtTime(220 + rideSpeed * 650, actx.currentTime, 0.08);
+    }
+  } else if (windGain && actx) {
+    windGain.gain.setTargetAtTime(0, actx.currentTime, 0.1);
+  }
+
+  // 获取当前第一排相机姿态（眼睛位于轨道上方 2.4m，带微震动）
+  const node = track3D.length > 10 ? getInterpNode(ridePos) : { x: 0, y: 20, z: 0, tx: 0, ty: 0, tz: 1, rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0 };
+  const shake = isRiding && !isPaused ? (Math.random() - 0.5) * rideSpeed * 0.06 : 0;
+  const cam = {
+    x: node.x + node.ux * (2.4 + shake),
+    y: node.y + node.uy * (2.4 + shake),
+    z: node.z + node.uz * (2.4 + shake),
+    tx: node.tx, ty: node.ty, tz: node.tz,
+    rx: node.rx, ry: node.ry, rz: node.rz,
+    ux: node.ux, uy: node.uy, uz: node.uz
+  };
+
+  // 1. 渲染随俯仰角移动的天空与地平线
+  const horizonY = H / 2 + node.ty * fov * 0.9;
+  const skyGrad = ctx.createLinearGradient(0, 0, 0, Math.max(H * 0.2, horizonY));
+  skyGrad.addColorStop(0, curTheme.skyTop);
+  skyGrad.addColorStop(0.55, curTheme.skyMid);
+  skyGrad.addColorStop(1, curTheme.skyBot);
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // 太阳 / 星球
+  const sunX = W * 0.62 - Math.atan2(node.tx, node.tz) * 260;
+  const sunY = horizonY - 120;
+  ctx.save();
+  ctx.fillStyle = curTheme.sunColor;
+  ctx.shadowColor = curTheme.sunColor; ctx.shadowBlur = 45;
+  ctx.beginPath(); ctx.arc(((sunX % (W + 300)) + W + 300) % (W + 300) - 150, sunY, 54, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+
+  // 星空
+  if (curTheme.starCount > 0) {
+    ctx.fillStyle = 'rgba(255,255,255,0.75)';
+    const yaw = Math.atan2(node.tx, node.tz);
+    for (let i = 0; i < curTheme.starCount; i++) {
+      const s = stars[i];
+      const sx = (((s.a - yaw) / (Math.PI * 2) * W * 2.5) % W + W) % W;
+      const sy = horizonY - s.elev * H * 0.9;
+      if (sy > 0 && sy < horizonY) ctx.fillRect(sx, sy, s.sz, s.sz);
+    }
+  }
+
+  // 地面与赛博网格地平线
+  if (horizonY < H) {
+    ctx.fillStyle = curTheme.ground;
+    ctx.fillRect(0, Math.max(0, horizonY), W, H - Math.max(0, horizonY));
+    // 远景山脉剪影
+    ctx.fillStyle = curTheme.mountain;
+    ctx.beginPath(); ctx.moveTo(0, horizonY);
+    const yawOff = Math.atan2(node.tx, node.tz) * 220;
+    for (let x = 0; x <= W + 60; x += 60) {
+      const mh = Math.abs(Math.sin((x + yawOff) * 0.008) * 55 + Math.cos((x + yawOff) * 0.019) * 30);
+      ctx.lineTo(x, horizonY - mh);
+    }
+    ctx.lineTo(W, horizonY); ctx.closePath(); ctx.fill();
+  }
+
+  // 2. 渲染 3D 过山车轨道（从远到近 Painter's Algorithm，极具立体纵深感！）
+  const lookAhead = 115;
+  const startI = Math.floor(ridePos);
+  const endI = Math.min(TOTAL_SEG - 1, startI + lookAhead);
+  const railHalfW = 1.45;
+
+  for (let i = endI; i > startI; i--) {
+    const n1 = track3D[i], n0 = track3D[i - 1];
+    const p1L = project3D(n1.x - n1.rx * railHalfW, n1.y - n1.ry * railHalfW, n1.z - n1.rz * railHalfW, cam, fov, W, H);
+    const p1R = project3D(n1.x + n1.rx * railHalfW, n1.y + n1.ry * railHalfW, n1.z + n1.rz * railHalfW, cam, fov, W, H);
+    const p0L = project3D(n0.x - n0.rx * railHalfW, n0.y - n0.ry * railHalfW, n0.z - n0.rz * railHalfW, cam, fov, W, H);
+    const p0R = project3D(n0.x + n0.rx * railHalfW, n0.y + n0.ry * railHalfW, n0.z + n0.rz * railHalfW, cam, fov, W, H);
+    if (!p1L || !p1R || !p0L || !p0R) continue;
+
+    // 立体支撑钢柱（每 6 节立一根直到地面 y=0）
+    if (i % 6 === 0) {
+      const topC = project3D(n1.x, n1.y - 0.5, n1.z, cam, fov, W, H);
+      const botC = project3D(n1.x, 0, n1.z, cam, fov, W, H);
+      if (topC && botC) {
+        ctx.strokeStyle = curTheme.pillar;
+        ctx.lineWidth = Math.max(1.5, topC.scale * 0.45);
+        ctx.beginPath(); ctx.moveTo(topC.sx, topC.sy); ctx.lineTo(botC.sx, botC.sy); ctx.stroke();
+      }
+    }
+
+    // 发光枕木横梁
+    ctx.strokeStyle = curTheme.tie;
+    ctx.lineWidth = Math.max(1.2, p1L.scale * 0.22);
+    ctx.beginPath(); ctx.moveTo(p1L.sx, p1L.sy); ctx.lineTo(p1R.sx, p1R.sy); ctx.stroke();
+
+    // 左右双发光立体钢轨
+    const railW = Math.max(2, p0L.scale * 0.28);
+    ctx.strokeStyle = curTheme.railL; ctx.lineWidth = railW;
+    ctx.beginPath(); ctx.moveTo(p0L.sx, p0L.sy); ctx.lineTo(p1L.sx, p1L.sy); ctx.stroke();
+    ctx.strokeStyle = curTheme.railR; ctx.lineWidth = railW;
+    ctx.beginPath(); ctx.moveTo(p0R.sx, p0R.sy); ctx.lineTo(p1R.sx, p1R.sy); ctx.stroke();
+
+    // 氮气发光穿越圆环（Boost Rings）
+    if (mods.turbo && n1.isBoost) {
+      const ringC = project3D(n1.x + n1.ux * 2.2, n1.y + n1.uy * 2.2, n1.z + n1.uz * 2.2, cam, fov, W, H);
+      if (ringC) {
+        ctx.save();
+        ctx.strokeStyle = curTheme.ring;
+        ctx.shadowColor = curTheme.ring; ctx.shadowBlur = 20;
+        ctx.lineWidth = Math.max(2.5, ringC.scale * 0.35);
+        ctx.beginPath(); ctx.arc(ringC.sx, ringC.sy, ringC.scale * 3.8, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    }
+  }
+
+  // 3. 高速俯冲动漫速度线 & 氮气光效
+  if (isRiding && !isPaused && rideSpeed > 0.95) {
+    const intensity = Math.min(1, (rideSpeed - 0.95) / 0.8);
+    ctx.strokeStyle = `rgba(255,255,255,${intensity * 0.32})`;
+    ctx.lineWidth = 2;
+    for (let k = 0; k < 18; k++) {
+      const ang = (k / 18) * Math.PI * 2 + (ridePos * 0.05);
+      const r1 = Math.min(W, H) * (0.36 + (k % 3) * 0.04);
+      const r2 = Math.max(W, H) * 0.72;
+      ctx.beginPath();
+      ctx.moveTo(W / 2 + Math.cos(ang) * r1, H / 2 + Math.sin(ang) * r1);
+      ctx.lineTo(W / 2 + Math.cos(ang) * r2, H / 2 + Math.sin(ang) * r2);
+      ctx.stroke();
+    }
+  }
+  if (boostFlash > 0) {
+    boostFlash--;
+    ctx.fillStyle = `rgba(56, 189, 248, ${boostFlash / 90})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+
+  // 4. 终点烟花
+  for (let i = fireworks.length - 1; i >= 0; i--) {
+    const f = fireworks[i];
+    f.x += f.vx; f.y += f.vy; f.vy += 0.08; f.life--;
+    ctx.fillStyle = f.col; ctx.fillRect(f.x, f.y, 5, 5);
+    if (f.life <= 0) fireworks.splice(i, 1);
+  }
+
+  // 5. 第一排过山车车头与安全扶手（沉浸式 POV 驾驶舱）
+  const hoodY = H - 56 + Math.sin(ridePos * 0.9) * (isRiding ? 2.5 : 0);
+  ctx.save();
+  ctx.fillStyle = 'rgba(15, 23, 42, 0.88)';
+  ctx.strokeStyle = curTheme.railL; ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(W * 0.28, H + 10);
+  ctx.quadraticCurveTo(W * 0.5, hoodY - 24, W * 0.72, H + 10);
+  ctx.fill(); ctx.stroke();
+  // 安全压杆
+  ctx.strokeStyle = '#ff6b4a'; ctx.lineWidth = 8; ctx.lineCap = 'round';
+  ctx.beginPath(); ctx.moveTo(W * 0.33, H - 14); ctx.quadraticCurveTo(W * 0.5, hoodY + 14, W * 0.67, H - 14); ctx.stroke();
+  ctx.restore();
+
+  // 6. 更新右上角物理 HUD & 2D 小红点
+  const kmh = isRiding ? Math.round(rideSpeed * 88) : 0;
+  const heightM = Math.round(node.y);
+  const ep = Math.max(5, Math.min(95, Math.round((node.y / 68) * 100)));
+  const ek = 100 - ep;
+  const gVal = isRiding ? (1.0 - node.ty * 1.4 + rideSpeed * 0.35).toFixed(1) : '1.0';
+  document.getElementById('hudSpeed').textContent = kmh;
+  document.getElementById('hudHeight').textContent = heightM;
+  document.getElementById('hudG').textContent = Math.max(0.2, gVal).toFixed(1);
+  document.getElementById('hudBoost').textContent = boostFlash > 0 ? '🔥 氮气加速!' : (kmh > 110 ? '⚡ 超音速俯冲' : '');
+  document.getElementById('epBar').style.width = ep + '%';
+  document.getElementById('epTxt').textContent = ep + '%';
+  document.getElementById('ekBar').style.width = ek + '%';
+  document.getElementById('ekTxt').textContent = ek + '%';
+  const prog = Math.round((ridePos / (TOTAL_SEG - 12)) * 100);
+  document.getElementById('hudProg').textContent = Math.min(100, prog) + '%';
+  if (isRiding) draw2DTrack(ridePos / (TOTAL_SEG - 1));
+
+  requestAnimationFrame(render3DLoop);
+}
+
+// 启动默认加载“魔鬼大俯冲”预设，让画面一打开就极其震撼！
+loadPreset('drop');
+render3DLoop();
+</script>
+</body>
+</html>
